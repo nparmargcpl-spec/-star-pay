@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101c3b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>करण गेम — स्टार कैचर</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#243b70,#090d20 70%);color:#fff;font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;align-items:center;padding:14px}
+  .game{width:min(100%,520px);text-align:center}
+  h1{margin:4px 0 6px;font-size:clamp(30px,8vw,46px);letter-spacing:1px;color:#ffe66d;text-shadow:0 3px 0 #9a5b00,0 0 18px #ffbd35}
+  .sub{margin:0 0 12px;color:#cbd8ff;font-size:14px}
+  .hud{display:flex;justify-content:space-between;gap:8px;margin:10px 0}
+  .pill{background:#ffffff16;border:1px solid #ffffff30;border-radius:12px;padding:8px 12px;flex:1;font-weight:700}
+  canvas{display:block;width:100%;aspect-ratio:4/5;background:linear-gradient(#101c3b,#182b50);border:2px solid #7ea6ff;border-radius:18px;box-shadow:0 12px 35px #0008;touch-action:pan-y}
+  .controls{display:flex;gap:10px;justify-content:center;margin-top:12px}
+  button{border:0;border-radius:13px;padding:12px 20px;font-size:16px;font-weight:800;color:#152044;background:#ffe66d;box-shadow:0 4px 0 #b47b16;cursor:pointer}
+  button:active{transform:translateY(3px);box-shadow:0 1px 0 #b47b16}
+  #start{min-width:150px}
+  .hint{font-size:13px;color:#cbd8ff;margin:12px 4px}
+</style>
+</head>
+<body>
+<main class="game">
+  <h1>⭐ करण गेम ⭐</h1>
+  <p class="sub">स्टार कैचर — सितारे पकड़ो, बम से बचो!</p>
+  <div class="hud">
+    <div class="pill">स्कोर: <span id="score">0</span></div>
+    <div class="pill">बेस्ट: <span id="best">0</span></div>
+    <div class="pill">जान: <span id="lives">3</span> ❤️</div>
+  </div>
+  <canvas id="board" width="400" height="500" aria-label="स्टार कैचर गेम"></canvas>
+  <div class="controls">
+    <button id="left" aria-label="बाएं">⬅️</button>
+    <button id="start">गेम शुरू करो</button>
+    <button id="right" aria-label="दाएं">➡️</button>
+  </div>
+  <p class="hint">मोबाइल पर स्क्रीन पर उंगली खिसकाएँ या ⬅️ ➡️ दबाएँ। ⭐ पकड़ें और 💣 से बचें।</p>
+</main>
+<script>
+(() => {
+ const c=document.getElementById('board'),ctx=c.getContext('2d');
+ const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),livesEl=document.getElementById('lives');
+ const startBtn=document.getElementById('start');
+ let player,items,score,lives,running,frame,best=Number(localStorage.getItem('karanStarBest')||0),keys={};
+ bestEl.textContent=best;
+ function reset(){
+   player={x:174,y:447,w:52,h:22,speed:5.5};items=[];score=0;lives=3;frame=0;running=true;
+   scoreEl.textContent=score;livesEl.textContent=lives;startBtn.textContent='फिर से शुरू';
+ }
+ function spawn(){
+   const bomb=Math.random()<.23;
+   items.push({x:18+Math.random()*364,y:-20,r:bomb?13:11,bomb,vy:2.4+Math.random()*1.7+score*.018,spin:Math.random()*6});
+ }
+ function drawStar(x,y,r,rot){
+   ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.beginPath();
+   for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}
+   ctx.closePath();ctx.fillStyle='#ffe66d';ctx.shadowColor='#ffd43b';ctx.shadowBlur=12;ctx.fill();ctx.restore();
+ }
+ function draw(){
+   ctx.clearRect(0,0,400,500);
+   for(let i=0;i<45;i++){let x=(i*83)%400,y=(i*137+frame*.25)%500;ctx.fillStyle='#ffffff88';ctx.fillRect(x,y,2,2)}
+   // player basket
+   ctx.fillStyle='#66e3ff';ctx.shadowColor='#37cfff';ctx.shadowBlur=16;
+   ctx.beginPath();ctx.roundRect(player.x,player.y,player.w,player.h,8);ctx.fill();ctx.shadowBlur=0;
+   ctx.fillStyle='#14345b';ctx.fillRect(player.x+8,player.y+5,player.w-16,5);
+   items.forEach(it=>{if(it.bomb){ctx.font='25px sans-serif';ctx.fillText('💣',it.x-13,it.y+9)}else drawStar(it.x,it.y,it.r,it.spin)});
+   if(!running){
+     ctx.fillStyle='#050b1ddd';ctx.fillRect(20,180,360,130);
+     ctx.textAlign='center';ctx.fillStyle='#ffe66d';ctx.font='bold 30px system-ui';
+     ctx.fillText(lives<=0?'गेम ओवर!':'करण गेम',200,225);
+     ctx.fillStyle='white';ctx.font='18px system-ui';ctx.fillText('आपका स्कोर: '+score,200,260);
+     ctx.font='14px system-ui';ctx.fillText('शुरू करने के लिए बटन दबाएँ',200,286);
+   }
+ }
+ function tick(){
+   if(!running){draw();return}
+   frame++;
+   if(frame%42===0)spawn();
+   if(keys.left)player.x-=player.speed;if(keys.right)player.x+=player.speed;
+   player.x=Math.max(0,Math.min(400-player.w,player.x));
+   for(let i=items.length-1;i>=0;i--){
+     let it=items[i];it.y+=it.vy;it.spin+=.04;
+     if(it.y+it.r>player.y && it.y-it.r<player.y+player.h && it.x>player.x-5 && it.x<player.x+player.w+5){
+       if(it.bomb){lives--;livesEl.textContent=lives}
+       else {score+=10;scoreEl.textContent=score}
+       items.splice(i,1);
+       if(lives<=0){running=false;if(score>best){best=score;localStorage.setItem('karanStarBest',best);bestEl.textContent=best}}
+       continue;
+     }
+     if(it.y>520)items.splice(i,1);
+   }
+   draw();requestAnimationFrame(tick);
+ }
+ function start(){reset();requestAnimationFrame(tick)}
+ startBtn.addEventListener('click',start);
+ function hold(id,dir){
+   const b=document.getElementById(id);
+   b.addEventListener('pointerdown',e=>{e.preventDefault();keys[dir]=true});
+   ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[dir]=false));
+ }
+ hold('left','left');hold('right','right');
+ window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true});
+ window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false});
+ c.addEventListener('pointermove',e=>{
+   if(!running)return;const r=c.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width;
+   player.x=Math.max(0,Math.min(400-player.w,x-player.w/2));
+ });
+ player={x:174,y:447,w:52,h:22,speed:5.5};items=[];score=0;lives=3;running=false;frame=0;draw();
+})();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
